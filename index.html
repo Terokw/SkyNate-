@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="ru"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Аниме-сайт</title>
+<style>
+:root{--bg:#171331;--card:#231d4a;--text:#f1eefc;--mute:#aaa3d4;--line:#3a3270;--acc:#ff7ab6;--gem:#6fe3ff;color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0 auto;max-width:860px;padding:14px 16px 40px;background:var(--bg);color:var(--text);font:15px/1.5 system-ui,sans-serif}
+button,input,textarea,select{font:inherit;color:inherit;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:8px 12px}
+input,textarea,select{width:100%;margin-bottom:8px}
+button.main{background:var(--acc);border-color:var(--acc);color:#2a0a1b}
+.row{display:flex;gap:8px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+.gem{color:var(--gem);font-weight:700}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:12px}
+.tile{padding:0;border:0;background:none;text-align:left}
+.tile img{width:100%;aspect-ratio:2/3;object-fit:cover;border-radius:12px;background:var(--card)}
+.banner{height:110px;border-radius:14px;margin-top:12px;background:var(--line)}
+.ava{width:96px;height:96px;margin:-48px 0 0 14px;border-radius:50%;border:4px solid var(--line);background:var(--card) center/cover}
+.box{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px;margin-bottom:10px}
+</style></head><body>
+<div class="row"><b>Аниме-сайт</b><span class="gem" id="bal"></span></div>
+<div class="row" id="nav" style="justify-content:flex-start;margin:12px 0"></div>
+<main id="view">Загрузка…</main>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script>
+const URL_ = 'https://fquirszyjagwrubbnnpd.supabase.co';
+const KEY = 'sb_publishable_klMsYjwfziDfa4DVNSZ3aQ_jBv3tJ3Q';
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
+let db, user, me, anime = [], tab = 'Главная', timer;
+
+async function load() {
+  const a = await db.from('anime').select('*').order('title');
+  if (a.error) throw a.error;
+  anime = a.data;
+  user = (await db.auth.getSession()).data.session?.user;
+  if (user) {
+    me = (await db.from('profiles').select('*').eq('id', user.id).single()).data;
+    const log = (await db.from('crystal_log').select('amount')).data || [];
+    $('bal').textContent = '💎 ' + log.reduce((s, x) => s + x.amount, 0);
+  } else { me = null; $('bal').textContent = ''; }
+}
+function go(t) { clearInterval(timer); tab = t; render(); }
+const tiles = list => '<div class="grid">' + list.map(a =>
+  `<button class="tile" onclick="openAnime(${a.id})"><img src="${esc(a.poster)}" alt="" loading="lazy" referrerpolicy="no-referrer"><br>${esc(a.title)}</button>`).join('') + '</div>';
+
+async function render() {
+  $('nav').innerHTML = ['Главная', 'Профиль', 'Магазин'].map(t => `<button class="${t == tab ? 'main' : ''}" onclick="go('${t}')">${t}</button>`).join('');
+  const v = $('view');
+  if (tab == 'Главная') {
+    v.innerHTML = '<input id="q" placeholder="Найти аниме"><div id="res">' + tiles(anime) + '</div>';
+    $('q').oninput = e => $('res').innerHTML = tiles(anime.filter(a => a.title.toLowerCase().includes(e.target.value.toLowerCase())));
+  } else if (!user) {
+    v.innerHTML = `<h2>Вход</h2><input id="em" type="email" placeholder="Почта"><input id="pw" type="password" placeholder="Пароль (от 6 символов)">
+    <button class="main" onclick="auth('signInWithPassword')">Войти</button> <button onclick="auth('signUp')">Зарегистрироваться</button><p id="err"></p>`;
+  } else if (tab == 'Профиль') {
+    v.innerHTML = `<div class="banner" style="background:${esc(me.banner)}"></div>
+    <div class="ava" style="border-color:${esc(me.frame)};background-image:url('${esc(me.avatar)}')"></div>
+    <h2 style="color:${esc(me.nick)}">${esc(me.name)}</h2><p>${esc(me.about)}</p>
+    <label>Аватарка<input type="file" accept="image/*" onchange="avatar(this.files[0])"></label>
+    <input id="nm" maxlength="30" value="${esc(me.name)}"><textarea id="ab" maxlength="200" placeholder="О себе">${esc(me.about)}</textarea>
+    <button class="main" onclick="update({name:$('nm').value.trim()||me.name,about:$('ab').value})">Сохранить профиль</button>
+    <button onclick="logout()">Выйти</button>`;
+  } else {
+    const { data } = await db.from('items').select('*').order('price');
+    v.innerHTML = (data || []).map(i => `<div class="box row"><span style="width:34px;height:34px;border-radius:50%;background:${esc(i.value)}"></span><span style="flex:1">${esc(i.title)}</span><span class="gem">${i.price}</span><button onclick="buy('${esc(i.id)}')">${me[i.kind] == i.value ? 'Надето' : 'Купить / надеть'}</button></div>`).join('');
+  }
+}
+async function auth(method) {
+  const { data, error } = await db.auth[method]({ email: $('em').value, password: $('pw').value });
+  if (error) return $('err').textContent = 'Не получилось: ' + error.message;
+  if (!data.session) return $('err').textContent = 'Подтвердите почту по ссылке из письма.';
+  await load(); render();
+}
+async function logout() { await db.auth.signOut(); await load(); go('Главная'); }
+async function update(fields) {
+  const { error } = await db.from('profiles').update(fields).eq('id', user.id);
+  if (error) return alert(error.message);
+  await load(); render();
+}
+function avatar(file) {
+  if (!file) return;
+  const img = new Image();
+  img.onload = () => {
+    const c = document.createElement('canvas'), s = Math.min(img.width, img.height);
+    c.width = c.height = 200;
+    c.getContext('2d').drawImage(img, (img.width - s) / 2, (img.height - s) / 2, s, s, 0, 0, 200, 200);
+    update({ avatar: c.toDataURL('image/jpeg', .8) });
+  };
+  img.src = URL.createObjectURL(file);
+}
+async function buy(id) {
+  const { error } = await db.rpc('buy', { p_item: id });
+  if (error) return alert(error.message);
+  await load(); render();
+}
+function openAnime(id) {
+  clearInterval(timer);
+  const a = anime.find(x => x.id == id);
+  $('view').innerHTML = `<button onclick="go('Главная')">Назад</button><h2>${esc(a.title)}</h2>
+  <input id="ep" type="number" min="1" max="${a.episodes || 9999}" value="1" aria-label="Номер серии">
+  <button class="main" onclick="watch(${id})">Начать просмотр</button><p id="st">Серия засчитается через 19 минут 12 секунд просмотра.</p>`;
+}
+function watch(id) {
+  if (!user) return go('Профиль');
+  clearInterval(timer);
+  const ep = +$('ep').value;
+  const ping = async () => {
+    if (document.hidden) return;
+    const { data, error } = await db.rpc('ping', { p_anime: id, p_episode: ep });
+    if (error) { clearInterval(timer); return $('st').textContent = error.message; }
+    $('bal').textContent = '💎 ' + data;
+    const w = (await db.from('watch').select('seconds,done').eq('anime_id', id).eq('episode', ep).single()).data;
+    if (w && $('st')) $('st').textContent = w.done ? 'Серия засчитана.' : `Идёт просмотр: ${Math.floor(w.seconds / 60)} мин. Не сворачивайте страницу.`;
+  };
+  ping(); timer = setInterval(ping, 15000);
+}
+(async () => {
+  try { db = supabase.createClient(URL_, KEY); await load(); render(); }
+  catch (e) { $('view').textContent = 'Нет связи с базой: ' + e.message; }
+})();
+</script></body></html>
