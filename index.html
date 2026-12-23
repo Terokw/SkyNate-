@@ -60,7 +60,8 @@ async function render() {
     <label>Аватарка<input type="file" accept="image/*" onchange="avatar(this.files[0])"></label>
     <input id="nm" maxlength="30" value="${esc(me.name)}"><textarea id="ab" maxlength="200" placeholder="О себе">${esc(me.about)}</textarea>
     <button class="main" onclick="update({name:$('nm').value.trim()||me.name,about:$('ab').value})">Сохранить профиль</button>
-    <button onclick="logout()">Выйти</button>`;
+    <button onclick="logout()">Выйти</button><h3>Мои списки</h3><div id="lists"></div>`;
+    myLists();
   } else {
     const { data } = await db.from('items').select('*').order('price');
     v.innerHTML = (data || []).map(i => `<div class="box row"><span style="width:34px;height:34px;border-radius:50%;background:${esc(i.value)}"></span><span style="flex:1">${esc(i.title)}</span><span class="gem">${i.price}</span><button onclick="buy('${esc(i.id)}')">${me[i.kind] == i.value ? 'Надето' : 'Купить / надеть'}</button></div>`).join('');
@@ -99,7 +100,48 @@ function openAnime(id) {
   const a = anime.find(x => x.id == id);
   $('view').innerHTML = `<button onclick="go('Главная')">Назад</button><h2>${esc(a.title)}</h2>
   <input id="ep" type="number" min="1" max="${a.episodes || 9999}" value="1" aria-label="Номер серии">
-  <button class="main" onclick="watch(${id})">Начать просмотр</button><p id="st">Серия засчитается через 19 минут 12 секунд просмотра.</p>`;
+  <button class="main" onclick="watch(${id})">Начать просмотр</button><p id="st">Серия засчитается через 19 минут 12 секунд просмотра.</p><div id="social"></div>`;
+  social(id);
+}
+const STATUS = ['Смотрю', 'В планах', 'Просмотрено', 'Брошено'];
+async function social(id) {
+  const c = await db.from('comments').select('id,user_id,rating,body,profiles(name)').eq('anime_id', id).order('created_at', { ascending: false });
+  const mine = user ? (await db.from('lists').select('status').eq('anime_id', id).maybeSingle()).data?.status : '';
+  const box = $('social');
+  if (!box) return;
+  if (c.error) return box.textContent = c.error.message;
+  const avg = c.data.length ? (c.data.reduce((s, x) => s + x.rating, 0) / c.data.length).toFixed(1) : 'нет';
+  box.innerHTML = (user ? `<h3>Мой список</h3><select onchange="setList(${id},this.value)"><option value="">Не в списке</option>${STATUS.map(x => `<option ${x == mine ? 'selected' : ''}>${x}</option>`).join('')}</select>` : '') +
+  `<h3>Комментарии, средняя оценка: ${avg}</h3>` +
+  c.data.map(m => `<div class="box"><b>${esc(m.profiles?.name)}</b>, ${m.rating} из 10<br>${esc(m.body)}${m.user_id == user?.id ? `<br><button onclick="delComment(${m.id},${id})">Удалить</button>` : ''}</div>`).join('') +
+  (user ? `<select id="rt">${[10,9,8,7,6,5,4,3,2,1].map(x => `<option>${x}</option>`).join('')}</select><textarea id="cm" maxlength="500" placeholder="Ваше мнение"></textarea><button class="main" onclick="addComment(${id})">Отправить</button>` : '<p>Войдите, чтобы оставить комментарий.</p>');
+}
+async function setList(id, status) {
+  const q = status ? db.from('lists').upsert({ user_id: user.id, anime_id: id, status }) : db.from('lists').delete().eq('anime_id', id);
+  const { error } = await q;
+  if (error) alert(error.message);
+}
+async function addComment(id) {
+  const body = $('cm').value.trim();
+  if (!body) return;
+  const { error } = await db.from('comments').insert({ anime_id: id, rating: +$('rt').value, body });
+  if (error) return alert(error.message);
+  social(id);
+}
+async function delComment(cid, id) {
+  const { error } = await db.from('comments').delete().eq('id', cid);
+  if (error) return alert(error.message);
+  social(id);
+}
+async function myLists() {
+  const { data, error } = await db.from('lists').select('status,anime_id');
+  const box = $('lists');
+  if (!box) return;
+  if (error) return box.textContent = error.message;
+  box.innerHTML = STATUS.map(st => {
+    const l = anime.filter(a => data.some(x => x.anime_id == a.id && x.status == st));
+    return `<div class="box"><b>${st}</b> (${l.length})<br>${l.map(a => `<button onclick="openAnime(${a.id})">${esc(a.title)}</button>`).join(' ')}</div>`;
+  }).join('');
 }
 function watch(id) {
   if (!user) return go('Профиль');
