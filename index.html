@@ -72,10 +72,10 @@ async function render(){
   navbar();const v=$('view');
   if(tab=='Главная'){
     v.innerHTML='<input id="q" placeholder="Найти аниме по названию"><div id="res"></div>';
-    const home=()=>panel('Высокие оценки',tiles(top().slice(0,10)))+panel('Весь каталог',lines(anime));
+    const home=()=>panel('Высокие оценки',tiles(best().slice(0,10)))+panel('Весь каталог',lines(anime));
     $('res').innerHTML=home();
     $('q').oninput=e=>{const q=e.target.value.toLowerCase();$('res').innerHTML=q?panel('Поиск',lines(anime.filter(a=>a.title.toLowerCase().includes(q)))):home()};
-  }else if(tab=='Топ'){v.innerHTML=panel('Топ по оценке',lines(top()));
+  }else if(tab=='Топ'){v.innerHTML=panel('Топ по оценке',lines(best()));
   }else if(!user){
     v.innerHTML=panel('Вход',`<input id="em" type="email" placeholder="Почта"><input id="pw" type="password" placeholder="Пароль (от 6 символов)"><button class="main" onclick="auth('signInWithPassword')">Войти</button> <button onclick="auth('signUp')">Зарегистрироваться</button><p id="err"></p>`);
   }else if(tab=='Профиль'){
@@ -91,7 +91,7 @@ async function render(){
     v.innerHTML=panel('Лавка кристаллов',(data||[]).map(i=>`<div class="row" style="margin-bottom:10px"><span class="av" style="background:${esc(i.value)}"></span><span style="flex:1">${esc(i.title)}<br><span class="gem">💎 ${i.price}</span></span><button onclick="buy('${esc(i.id)}')">${me[i.kind]==i.value?'Надето':'Купить / надеть'}</button></div>`).join(''));
   }
 }
-const top=()=>[...anime].sort((a,b)=>(b.info?.score||0)-(a.info?.score||0));
+const best=()=>[...anime].sort((a,b)=>(b.info?.score||0)-(a.info?.score||0));
 
 async function openAnime(id){
   clearInterval(timer);ep=1;
