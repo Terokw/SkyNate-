@@ -132,7 +132,7 @@ function watch(id){
     const w=(await db.from('watch').select('seconds,done').eq('anime_id',id).eq('episode',cur).single()).data;
     if(!w||!$('st'))return;
     if(w.done)$('e'+cur)?.classList.add('done');
-    $('st').textContent=w.done?'Серия засчитана.':`Идёт просмотр: ${Math.floor(w.seconds/60)} мин. Не сворачивайте страницу.`;
+    $('st').textContent=w.done?'Серия засчитана.':w.seconds>=1152?'Дневной лимит 12 серий. Эту серию можно досчитать позже.':`Идёт просмотр: ${Math.floor(w.seconds/60)} мин. Не сворачивайте страницу.`;
   };
   ping();timer=setInterval(ping,15000);
 }
