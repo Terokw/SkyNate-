@@ -71,11 +71,15 @@ function navbar(){
 async function render(){
   navbar();const v=$('view');
   if(tab=='Главная'){
-    v.innerHTML='<input id="q" placeholder="Найти аниме по названию"><div id="res"></div>';
-    const home=()=>panel('Высокие оценки',tiles(best().slice(0,10)))+panel('Весь каталог',lines(anime));
-    $('res').innerHTML=home();
-    $('q').oninput=e=>{const q=e.target.value.toLowerCase();$('res').innerHTML=q?panel('Поиск',lines(anime.filter(a=>a.title.toLowerCase().includes(q)))):home()};
-  }else if(tab=='Топ'){v.innerHTML=panel('Топ по оценке',lines(best()));
+    const uniq=l=>[...new Set(l.filter(Boolean))];
+    const sel=(k,label,vals)=>`<select aria-label="${label}" onchange="flt.${k}=this.value;flt.n=30;showList()"><option value="">${label}</option>${vals.map(x=>`<option ${flt[k]==x?'selected':''}>${esc(x)}</option>`).join('')}</select>`;
+    v.innerHTML=`<input id="q" placeholder="Найти аниме по названию" value="${esc(flt.q)}">`
+      +sel('g','Все жанры',uniq(anime.flatMap(a=>a.info?.genres||[])).sort((x,y)=>x.localeCompare(y,'ru')))
+      +sel('y','Все годы',uniq(anime.map(a=>a.info?.year)).sort((x,y)=>y-x))
+      +'<div id="res"></div>';
+    $('q').oninput=e=>{flt.q=e.target.value;flt.n=30;showList()};
+    showList();
+  }else if(tab=='Топ'){v.innerHTML=panel('Топ по оценке',lines(best().slice(0,100)));
   }else if(!user){
     v.innerHTML=panel('Вход',`<input id="em" type="email" placeholder="Почта"><input id="pw" type="password" placeholder="Пароль (от 6 символов)"><button class="main" onclick="auth('signInWithPassword')">Войти</button> <button onclick="auth('signUp')">Зарегистрироваться</button><p id="err"></p>`);
   }else if(tab=='Профиль'){
@@ -90,6 +94,13 @@ async function render(){
     if(tab!='Магазин')return;
     v.innerHTML=panel('Лавка кристаллов',(data||[]).map(i=>`<div class="row" style="margin-bottom:10px"><span class="av" style="background:${esc(i.value)}"></span><span style="flex:1">${esc(i.title)}<br><span class="gem">💎 ${i.price}</span></span><button onclick="buy('${esc(i.id)}')">${me[i.kind]==i.value?'Надето':'Купить / надеть'}</button></div>`).join(''));
   }
+}
+const flt={q:'',g:'',y:'',n:30};
+function showList(){
+  const q=flt.q.toLowerCase();
+  const l=best().filter(a=>a.title.toLowerCase().includes(q)&&(!flt.g||a.info?.genres?.includes(flt.g))&&(!flt.y||a.info?.year==flt.y));
+  const home=!q&&!flt.g&&!flt.y;
+  $('res').innerHTML=(home?panel('Высокие оценки',tiles(l.slice(0,10))):'')+panel(`${home?'Весь каталог':'Найдено'}: ${l.length}`,lines(l.slice(0,flt.n))+(l.length>flt.n?'<button class="main" onclick="flt.n+=30;showList()">Показать ещё</button>':''));
 }
 const best=()=>[...anime].sort((a,b)=>(b.info?.score||0)-(a.info?.score||0));
 
