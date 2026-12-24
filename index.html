@@ -84,12 +84,10 @@ async function render(){
   }else if(!user){
     v.innerHTML=panel('Вход',`<input id="em" type="email" placeholder="Почта"><input id="pw" type="password" placeholder="Пароль (от 6 символов)"><button class="main" onclick="auth('signInWithPassword')">Войти</button> <button onclick="auth('signUp')">Зарегистрироваться</button><p id="err"></p>`);
   }else if(tab=='Профиль'){
-    const l=(await db.from('lists').select('status,anime_id')).data||[];
+    const l=(await db.from('lists').select('status,anime_id').eq('user_id',user.id)).data||[];
     const done=(await db.from('watch').select('*',{count:'exact',head:true}).eq('done',true)).count||0;
     if(tab!='Профиль')return;
-    const lvl=Math.floor(done/6)+1,rank=['Новичок','Зритель','Ценитель','Знаток','Мастер','Легенда'][Math.min(Math.floor((lvl-1)/3),5)];
-    const level=`<p><b class="gem">◆ Уровень ${lvl}</b> · ${rank}</p><progress max="6" value="${done%6}" style="width:100%"></progress><small>Серий: ${done}. До нового уровня: ${6-done%6}</small>`;
-    const of=s=>anime.filter(a=>l.some(x=>x.anime_id==a.id&&x.status==s));
+    const level=levelHtml(done);
     v.innerHTML=`<div class="panel"><div style="height:100px;background:${esc(me.banner||'var(--stripe)')}"></div><div class="body">${av(me,'big')}<h2 style="color:${esc(me.nick)}">${esc(me.name)}</h2><p>${esc(me.about)}</p>${level}
     <details><summary>Изменить профиль</summary><label>Аватарка<input type="file" accept="image/*" onchange="avatar(this.files[0])"></label><input id="nm" maxlength="30" value="${esc(me.name)}"><textarea id="ab" maxlength="200" placeholder="О себе">${esc(me.about)}</textarea><button class="main" onclick="update({name:$('nm').value.trim()||me.name,about:$('ab').value})">Сохранить</button> <button onclick="logout()">Выйти</button></details></div></div>`
     +panel('Списки аниме',`<div class="scroll">${STATUS.map(s=>`<button class="${s==listTab?'main':''}" style="white-space:nowrap" onclick="listTab='${s}';render()">${of(s).length} ${s}</button>`).join('')}</div><br>${lines(of(listTab))}`);
@@ -140,15 +138,28 @@ function watch(id){
 }
 async function social(id){
   const c=await db.from('comments').select('id,user_id,rating,body,created_at,profiles(name,avatar,nick,frame)').eq('anime_id',id).order('created_at',{ascending:false});
-  const mine=user?(await db.from('lists').select('status').eq('anime_id',id).maybeSingle()).data?.status:'';
+  const mine=user?(await db.from('lists').select('status').eq('anime_id',id).eq('user_id',user.id).maybeSingle()).data?.status:'';
   if(!$('social'))return;
   if(user)$('mine').innerHTML=`<div class="scroll">${STATUS.map(s=>`<button class="${s==mine?'main':''}" style="white-space:nowrap" onclick="setList(${id},'${s==mine?'':s}')">${s}</button>`).join('')}</div>`;
   if(c.error)return $('social').textContent=c.error.message;
   $('social').innerHTML=panel(`Комментарии (${c.data.length})`,(user?`<select id="rt" aria-label="Оценка">${[10,9,8,7,6,5,4,3,2,1].map(x=>`<option>${x}</option>`).join('')}</select><textarea id="cm" rows="3" maxlength="500" placeholder="Текст комментария"></textarea><button class="main" onclick="addComment(${id})">Отправить</button>`:'<p>Войдите, чтобы оставить комментарий.</p>')
-  +c.data.map(m=>`<hr style="border-color:#3a3270"><div class="row">${av(m.profiles)}<div><b style="color:${esc(m.profiles?.nick||'var(--pink)')}">${esc(m.profiles?.name)}</b><br><small>${new Date(m.created_at).toLocaleDateString('ru')} · ★ ${m.rating}</small></div></div><p>${esc(m.body)}</p>${m.user_id==user?.id?`<button onclick="delComment(${m.id},${id})">Удалить</button>`:''}`).join(''));
+  +c.data.map(m=>`<hr style="border-color:#3a3270"><div class="row">${av(m.profiles)}<div><button style="border:0;padding:0;background:none;font-weight:700;color:${esc(m.profiles?.nick||'var(--pink)')}" onclick="openUser('${esc(m.user_id)}')">${esc(m.profiles?.name)}</button><br><small>${new Date(m.created_at).toLocaleDateString('ru')} · ★ ${m.rating}</small></div></div><p>${esc(m.body)}</p>${m.user_id==user?.id?`<button onclick="delComment(${m.id},${id})">Удалить</button>`:''}`).join(''));
+}
+function levelHtml(done){
+  const lvl=Math.floor(done/6)+1,rank=['Новичок','Зритель','Ценитель','Знаток','Мастер','Легенда'][Math.min(Math.floor((lvl-1)/3),5)];
+  return `<p><b class="gem">◆ Уровень ${lvl}</b> · ${rank}</p><progress max="6" value="${done%6}" style="width:100%"></progress><small>Серий: ${done}. До нового уровня: ${6-done%6}</small>`;
+}
+async function openUser(uid){
+  clearInterval(timer);
+  const [p,l,d]=await Promise.all([db.from('profiles').select('*').eq('id',uid).single(),db.from('lists').select('status,anime_id').eq('user_id',uid),db.rpc('done_count',{p_user:uid})]);
+  if(p.error)return alert(p.error.message);
+  const u=p.data;
+  $('view').innerHTML=`<button onclick="go('Главная')">На главную</button><div class="panel"><div style="height:100px;background:${esc(u.banner||'var(--stripe)')}"></div><div class="body">${av(u,'big')}<h2 style="color:${esc(u.nick)}">${esc(u.name)}</h2><p>${esc(u.about)}</p>${levelHtml(d.data||0)}</div></div>`
+  +STATUS.map(st=>{const x=anime.filter(a=>(l.data||[]).some(r=>r.anime_id==a.id&&r.status==st));return x.length?panel(`${st}: ${x.length}`,lines(x)):''}).join('');
+  scrollTo(0,0);
 }
 async function setList(id,status){
-  const {error}=await(status?db.from('lists').upsert({user_id:user.id,anime_id:id,status}):db.from('lists').delete().eq('anime_id',id));
+  const {error}=await(status?db.from('lists').upsert({user_id:user.id,anime_id:id,status}):db.from('lists').delete().eq('anime_id',id).eq('user_id',user.id));
   if(error)return alert(error.message);social(id);
 }
 async function addComment(id){
