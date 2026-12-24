@@ -61,6 +61,7 @@ async function load(){
     const log=(await db.from('crystal_log').select('amount')).data||[];
     $('bal').textContent='💎 '+log.reduce((s,x)=>s+x.amount,0);
   }
+  document.body.style.background=me?.bg?me.bg+' fixed #100d22':'';
   $('who').innerHTML=me?`${av(me)}<b style="color:${esc(me.nick)}">${esc(me.name)}</b>`:`<button class="main" onclick="go('Профиль')">Войти</button>`;
 }
 function go(t){clearInterval(timer);tab=t;render();scrollTo(0,0)}
@@ -84,15 +85,18 @@ async function render(){
     v.innerHTML=panel('Вход',`<input id="em" type="email" placeholder="Почта"><input id="pw" type="password" placeholder="Пароль (от 6 символов)"><button class="main" onclick="auth('signInWithPassword')">Войти</button> <button onclick="auth('signUp')">Зарегистрироваться</button><p id="err"></p>`);
   }else if(tab=='Профиль'){
     const l=(await db.from('lists').select('status,anime_id')).data||[];
+    const done=(await db.from('watch').select('*',{count:'exact',head:true}).eq('done',true)).count||0;
     if(tab!='Профиль')return;
+    const lvl=Math.floor(done/6)+1,rank=['Новичок','Зритель','Ценитель','Знаток','Мастер','Легенда'][Math.min(Math.floor((lvl-1)/3),5)];
+    const level=`<p><b class="gem">◆ Уровень ${lvl}</b> · ${rank}</p><progress max="6" value="${done%6}" style="width:100%"></progress><small>Серий: ${done}. До нового уровня: ${6-done%6}</small>`;
     const of=s=>anime.filter(a=>l.some(x=>x.anime_id==a.id&&x.status==s));
-    v.innerHTML=`<div class="panel"><div style="height:100px;background:${esc(me.banner||'var(--stripe)')}"></div><div class="body">${av(me,'big')}<h2 style="color:${esc(me.nick)}">${esc(me.name)}</h2><p>${esc(me.about)}</p>
+    v.innerHTML=`<div class="panel"><div style="height:100px;background:${esc(me.banner||'var(--stripe)')}"></div><div class="body">${av(me,'big')}<h2 style="color:${esc(me.nick)}">${esc(me.name)}</h2><p>${esc(me.about)}</p>${level}
     <details><summary>Изменить профиль</summary><label>Аватарка<input type="file" accept="image/*" onchange="avatar(this.files[0])"></label><input id="nm" maxlength="30" value="${esc(me.name)}"><textarea id="ab" maxlength="200" placeholder="О себе">${esc(me.about)}</textarea><button class="main" onclick="update({name:$('nm').value.trim()||me.name,about:$('ab').value})">Сохранить</button> <button onclick="logout()">Выйти</button></details></div></div>`
     +panel('Списки аниме',`<div class="scroll">${STATUS.map(s=>`<button class="${s==listTab?'main':''}" style="white-space:nowrap" onclick="listTab='${s}';render()">${of(s).length} ${s}</button>`).join('')}</div><br>${lines(of(listTab))}`);
   }else{
     const {data}=await db.from('items').select('*').order('price');
     if(tab!='Магазин')return;
-    v.innerHTML=panel('Лавка кристаллов',(data||[]).map(i=>`<div class="row" style="margin-bottom:10px"><span class="av" style="background:${esc(i.value)}"></span><span style="flex:1">${esc(i.title)}<br><span class="gem">💎 ${i.price}</span></span><button onclick="buy('${esc(i.id)}')">${me[i.kind]==i.value?'Надето':'Купить / надеть'}</button></div>`).join(''));
+    v.innerHTML=[['frame','Рамки'],['banner','Обложки'],['nick','Цвет ника'],['bg','Фоны сайта']].map(([k,t])=>panel(t,(data||[]).filter(i=>i.kind==k).map(i=>`<div class="row" style="margin-bottom:10px"><span class="av" style="background:${esc(i.value)}"></span><span style="flex:1">${esc(i.title)}<br><span class="gem">💎 ${i.price}</span></span><button onclick="buy('${esc(i.id)}')">${me[i.kind]==i.value?'Надето':'Купить / надеть'}</button></div>`).join(''))).join('');
   }
 }
 const flt={q:'',g:'',y:'',n:30};
